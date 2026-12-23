@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { parseBepusdtConfig, parseEpayConfig, parseHashpayConfig, parseStripeConfig, parsePerpayConfig } from "@/lib/config-schemas";
+import { parseBepusdtConfig, parseEpayConfig, parseHashpayConfig, parseKkpayConfig, parseOkpayConfig, parseStripeConfig, parsePerpayConfig } from "@/lib/config-schemas";
 import { amountToMinor, isCurrencyCode, minorToAmount } from "@/lib/money";
 import { createPerpayAdapter } from "./perpay";
+import { createKkpayAdapter, createOkpayAdapter } from "./okpay-kkpay";
 import { createEpayAdapter } from "./epay";
 import { createAlipayPayment, queryAlipayPayment, verifyAlipayCallback } from "./alipay";
 import type { PaymentAdapter, PaymentNotifyResult } from "./types";
@@ -161,6 +162,8 @@ export function createProviderAdapter(provider: PaymentProviderKind, config: Rec
     };
   }
   if (provider === "PERPAY") return createPerpayAdapter(parsePerpayConfig(json));
+  if (provider === "OKPAY") return createOkpayAdapter(parseOkpayConfig(json));
+  if (provider === "KKPAY") return createKkpayAdapter(parseKkpayConfig(json));
   const parsed = parseHashpayConfig(json);
   const hashpayCurrency = isCurrencyCode(parsed.currency) ? parsed.currency : "CNY";
   return {

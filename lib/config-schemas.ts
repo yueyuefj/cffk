@@ -69,7 +69,33 @@ export type PerpayConfig = {
   returnUrl: string;
 };
 
-export type PaymentProviderConfig = AlipayConfig | EpayConfig | BepusdtConfig | StripeConfig | HashpayConfig | PerpayConfig;
+export type OkpayCoin = "USDT" | "CNY" | "TRX";
+
+export type OkpayConfig = {
+  schemaVersion: 1;
+  appId: string;
+  token: string;
+  coin: OkpayCoin;
+  /** CNY per 1 coin; orders are priced in CNY and converted at this rate. 1 for CNY. */
+  rate: number;
+  notifyUrl: string;
+  returnUrl: string;
+};
+
+export type KkpayCoin = "usdt" | "cny" | "trx" | "eth" | "kkcoin";
+
+export type KkpayConfig = {
+  schemaVersion: 1;
+  merchantId: string;
+  secret: string;
+  coin: KkpayCoin;
+  /** CNY per 1 coin; orders are priced in CNY and converted at this rate. 1 for cny. */
+  rate: number;
+  notifyUrl: string;
+  returnUrl: string;
+};
+
+export type PaymentProviderConfig = AlipayConfig | EpayConfig | BepusdtConfig | StripeConfig | HashpayConfig | PerpayConfig | OkpayConfig | KkpayConfig;
 
 export type EmailProviderConfig =
   | { kind: "smtp"; host: string; port: number; secure: boolean; username: string; password: string; authType?: "plain" | "login" | "cram-md5"; from: string; fromName?: string; replyTo?: string }
@@ -288,6 +314,45 @@ export function parsePerpayConfig(json: string): PerpayConfig {
     baseUrl: parsed.origin,
     apiSecret: requirePerpaySecret(value.apiSecret, "apiSecret"),
     webhookSecret: requirePerpaySecret(value.webhookSecret, "webhookSecret"),
+    notifyUrl: requirePaymentUrl(value.notifyUrl, "notifyUrl", true),
+    returnUrl: requirePaymentUrl(value.returnUrl, "returnUrl", true),
+  };
+}
+
+function requireRate(value: unknown, isCny: boolean): number {
+  if (isCny) return 1;
+  const rate = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  if (!Number.isFinite(rate) || rate <= 0) throw new Error("Invalid configuration: rate must be a positive number");
+  return rate;
+}
+
+export function parseOkpayConfig(json: string): OkpayConfig {
+  const value = parseJsonObject(json, "OKPay");
+  requireSchemaVersion(value, "schemaVersion");
+  const coin = typeof value.coin === "string" ? value.coin.toUpperCase() : "";
+  if (coin !== "USDT" && coin !== "CNY" && coin !== "TRX") throw new Error("Invalid configuration: coin must be USDT, CNY or TRX");
+  return {
+    schemaVersion: 1,
+    appId: requireString(value.appId, "appId"),
+    token: requireString(value.token, "token"),
+    coin,
+    rate: requireRate(value.rate, coin === "CNY"),
+    notifyUrl: requirePaymentUrl(value.notifyUrl, "notifyUrl", true),
+    returnUrl: requirePaymentUrl(value.returnUrl, "returnUrl", true),
+  };
+}
+
+export function parseKkpayConfig(json: string): KkpayConfig {
+  const value = parseJsonObject(json, "KKPay");
+  requireSchemaVersion(value, "schemaVersion");
+  const coin = typeof value.coin === "string" ? value.coin.toLowerCase() : "";
+  if (coin !== "usdt" && coin !== "cny" && coin !== "trx" && coin !== "eth" && coin !== "kkcoin") throw new Error("Invalid configuration: coin must be usdt, cny, trx, eth or kkcoin");
+  return {
+    schemaVersion: 1,
+    merchantId: requireString(value.merchantId, "merchantId"),
+    secret: requireString(value.secret, "secret"),
+    coin,
+    rate: requireRate(value.rate, coin === "cny"),
     notifyUrl: requirePaymentUrl(value.notifyUrl, "notifyUrl", true),
     returnUrl: requirePaymentUrl(value.returnUrl, "returnUrl", true),
   };

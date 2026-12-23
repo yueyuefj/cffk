@@ -210,6 +210,8 @@ export const zhCNErrorMessages: Record<string, string> = {
   STRIPE_CREATE_FAILED: "Stripe 支付请求创建失败，请稍后重试。",
   HASHPAY_CREATE_FAILED: "HashPay 支付请求创建失败，请稍后重试。",
   HASHPAY_INVALID_RESPONSE: "HashPay 网关响应异常，请稍后重试。",
+  OKPAY_CREATE_FAILED: "OKPay 支付请求创建失败，请稍后重试。",
+  KKPAY_CREATE_FAILED: "KKPay 支付请求创建失败，请稍后重试。",
   PAYMENT_AMOUNT_MISMATCH: "支付金额校验失败。",
   PAYMENT_CALLBACK_VERIFY_FAILED: "支付回调签名校验失败。",
   PAYMENT_CALLBACK_INVALID: "支付回调数据无效。",

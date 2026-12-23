@@ -7,12 +7,14 @@ import {
   parseBepusdtConfig,
   parseEpayConfig,
   parseHashpayConfig,
+  parseKkpayConfig,
+  parseOkpayConfig,
   parsePerpayConfig,
   parseStripeConfig,
   type PaymentProviderConfig,
 } from "@/lib/config-schemas";
 
-export type PaymentProviderKind = "ALIPAY" | "EPAY" | "BEPUSDT" | "STRIPE" | "HASHPAY" | "PERPAY";
+export type PaymentProviderKind = "ALIPAY" | "EPAY" | "BEPUSDT" | "STRIPE" | "HASHPAY" | "PERPAY" | "OKPAY" | "KKPAY";
 export type PaymentChannel = "web" | "wap" | "face_to_face" | "alipay" | "wxpay" | "qqpay";
 
 
@@ -128,6 +130,44 @@ export const paymentProviderDefinitions: Record<PaymentProviderKind, ProviderDef
     parseConfig: parsePerpayConfig, getChannels: () => [], createAdapter: (config) => createProviderAdapter("PERPAY", config), callbackResponse: "json",
     supportedCurrencies: ["CNY"],
   },
+  OKPAY: {
+    provider: "OKPAY",
+    title: "OKPay",
+    schemaVersion: 1,
+    fields: [
+      { key: "appId", label: "商户 ID（App ID）", type: "text", required: true, description: "通过 Telegram 机器人 @okpay 开通商户后获取。" },
+      { key: "token", label: "签名密钥（Token）", type: "password", required: true, secret: true },
+      { key: "coin", label: "收款币种", type: "select", required: true, options: [{ label: "USDT", value: "USDT" }, { label: "CNY（人民币）", value: "CNY" }, { label: "TRX", value: "TRX" }] },
+      { key: "rate", label: "汇率（1 币 = ? 元）", type: "number", required: true, min: 0, visibleWhen: { key: "coin", in: ["USDT", "TRX"] }, description: "订单人民币金额除以汇率换算成收款币种；汇率填得越低，买家付的币越多。" },
+      common.notifyUrl,
+      common.returnUrl,
+    ],
+    defaults: { schemaVersion: 1, appId: "", token: "", coin: "USDT", rate: 6.5, notifyUrl: "", returnUrl: "" },
+    parseConfig: parseOkpayConfig,
+    getChannels: () => [],
+    createAdapter: (config) => createProviderAdapter("OKPAY", config),
+    supportedCurrencies: ["CNY"],
+    callbackResponse: "text",
+  },
+  KKPAY: {
+    provider: "KKPAY",
+    title: "KKPay",
+    schemaVersion: 1,
+    fields: [
+      { key: "merchantId", label: "商户 ID", type: "text", required: true, description: "由 KKPay 平台分配。" },
+      { key: "secret", label: "商户密钥（Secret）", type: "password", required: true, secret: true },
+      { key: "coin", label: "收款币种", type: "select", required: true, options: [{ label: "USDT", value: "usdt" }, { label: "CNY（人民币）", value: "cny" }, { label: "TRX", value: "trx" }, { label: "ETH", value: "eth" }, { label: "KKCoin", value: "kkcoin" }] },
+      { key: "rate", label: "汇率（1 币 = ? 元）", type: "number", required: true, min: 0, visibleWhen: { key: "coin", in: ["usdt", "trx", "eth", "kkcoin"] }, description: "订单人民币金额除以汇率换算成收款币种；注意 usdt/trx/cny 单笔最低 1。" },
+      common.notifyUrl,
+      common.returnUrl,
+    ],
+    defaults: { schemaVersion: 1, merchantId: "", secret: "", coin: "usdt", rate: 6.5, notifyUrl: "", returnUrl: "" },
+    parseConfig: parseKkpayConfig,
+    getChannels: () => [],
+    createAdapter: (config) => createProviderAdapter("KKPAY", config),
+    supportedCurrencies: ["CNY"],
+    callbackResponse: "text",
+  },
 };
 
 const paymentNotifyPaths: Partial<Record<PaymentProviderKind, string>> = {
@@ -137,6 +177,8 @@ const paymentNotifyPaths: Partial<Record<PaymentProviderKind, string>> = {
   STRIPE: "/api/payments/stripe/notify",
   HASHPAY: "/api/payments/hashpay/notify",
   PERPAY: "/api/payments/perpay/notify",
+  OKPAY: "/api/payments/okpay/notify",
+  KKPAY: "/api/payments/kkpay/notify",
 };
 
 export function getProviderDefinition(provider: string) {

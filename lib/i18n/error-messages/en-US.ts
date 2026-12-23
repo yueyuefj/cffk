@@ -210,6 +210,8 @@ export const enUSErrorMessages: Record<string, string> = {
   STRIPE_CREATE_FAILED: "The Stripe payment request could not be created. Please try again later.",
   HASHPAY_CREATE_FAILED: "The HashPay payment request could not be created. Please try again later.",
   HASHPAY_INVALID_RESPONSE: "The HashPay gateway returned an unexpected response. Please try again later.",
+  OKPAY_CREATE_FAILED: "The OKPay payment request could not be created. Please try again later.",
+  KKPAY_CREATE_FAILED: "The KKPay payment request could not be created. Please try again later.",
   PAYMENT_AMOUNT_MISMATCH: "Payment amount verification failed.",
   PAYMENT_CALLBACK_VERIFY_FAILED: "Payment callback signature verification failed.",
   PAYMENT_CALLBACK_INVALID: "Invalid payment callback data.",

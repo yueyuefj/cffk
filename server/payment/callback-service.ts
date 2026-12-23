@@ -40,7 +40,8 @@ export class PaymentCallbackService {
       return this.response(provider, false, input);
     }
     // Acknowledge verified events that need no payment confirmation to avoid retries.
-    if (provider === "STRIPE" && result.verified && (result.message === "STRIPE_EVENT_IGNORED" || result.message === "STRIPE_PAYMENT_PENDING")) {
+    if ((provider === "STRIPE" && result.verified && (result.message === "STRIPE_EVENT_IGNORED" || result.message === "STRIPE_PAYMENT_PENDING"))
+      || ((provider === "OKPAY" || provider === "KKPAY") && result.verified && result.status !== "PAID")) {
       await logs.writeBestEffort({ provider, orderNo: result.orderNo, paymentOrderNo: result.paymentOrderNo, eventType: "NOTIFY", verifyStatus: "VERIFIED", message: result.message, payload: input.payload });
       return this.response(provider, true, input);
     }
@@ -59,7 +60,9 @@ export class PaymentCallbackService {
       && attempt
       && instanceMatches
       && result.amount !== undefined
-      && result.amount === record.amount
+      // OKPay/KKPay coin amounts round up to 4 decimals, so converting back
+      // can exceed the order total by at most one cent.
+      && (result.amount === record.amount || ((provider === "OKPAY" || provider === "KKPAY") && result.amount > record.amount && result.amount <= record.amount + 1))
       && (!expectedCurrency || (result.currency !== undefined && result.currency.toUpperCase() === expectedCurrency))
       && (!result.currency || !record.currency || result.currency.toUpperCase() === record.currency.toUpperCase())
       && record.paymentStatus !== "FAILED"
@@ -72,7 +75,7 @@ export class PaymentCallbackService {
     const orderNo = result.orderNo;
 
     try {
-      const outcome = await new PaymentFlowService(this.database, this.runtime, this.waitUntil).confirm(orderNo, "CALLBACK", result.amount, attempt!.id);
+      const outcome = await new PaymentFlowService(this.database, this.runtime, this.waitUntil).confirm(orderNo, "CALLBACK", record.amount, attempt!.id);
       if (outcome === "NOT_PAYABLE") {
         await logs.writeBestEffort({ orderId: record.id, provider, orderNo, paymentOrderNo: result.paymentOrderNo, eventType: "NOTIFY", verifyStatus: "FAILED", message: "PAYMENT_CALLBACK_NOT_PAYABLE", payload: input.payload });
         return this.response(provider, false, input);
@@ -87,6 +90,9 @@ export class PaymentCallbackService {
   }
 
   private response(provider: PaymentProviderKind, ok: boolean, metadata?: { headers?: Headers }) {
+    // OKPay and KKPay only stop retrying on their own acknowledgement words.
+    if (provider === "OKPAY") return { body: ok ? "ok" : "fail", contentType: "text/plain", status: ok ? 200 : 400 };
+    if (provider === "KKPAY") return { body: ok ? "SUCCESS" : "FAIL", contentType: "text/plain", status: ok ? 200 : 400 };
     if (provider === "PERPAY") return { body: JSON.stringify({ schema: "perpay:webhook-ack:v1", ack: ok, event_id: metadata?.headers?.get("X-PerPay-Webhook-Event-Id") ?? "", delivery_id: metadata?.headers?.get("X-PerPay-Webhook-Delivery-Id") ?? "" }), contentType: "application/json", status: ok ? 200 : 400 };
     return paymentCallbackResponse(ok);
   }

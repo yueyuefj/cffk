@@ -210,6 +210,8 @@ export const zhTWErrorMessages: Record<string, string> = {
   STRIPE_CREATE_FAILED: "Stripe 支付請求建立失敗，請稍後再試。",
   HASHPAY_CREATE_FAILED: "HashPay 支付請求建立失敗，請稍後再試。",
   HASHPAY_INVALID_RESPONSE: "HashPay 閘道回應異常，請稍後再試。",
+  OKPAY_CREATE_FAILED: "OKPay 支付請求建立失敗，請稍後再試。",
+  KKPAY_CREATE_FAILED: "KKPay 支付請求建立失敗，請稍後再試。",
   PAYMENT_AMOUNT_MISMATCH: "支付金額驗證失敗。",
   PAYMENT_CALLBACK_VERIFY_FAILED: "支付回呼簽章驗證失敗。",
   PAYMENT_CALLBACK_INVALID: "支付回呼資料無效。",
