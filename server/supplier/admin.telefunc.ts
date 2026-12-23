@@ -43,11 +43,15 @@ export const onSaveSupplierAccount = telefuncAction(async (input: unknown) => {
   if (input && typeof input === "object" && "id" in input) {
     const edit = supplierAccountEditSchema.safeParse(input);
     if (!edit.success) appError("SUPPLIER_ACCOUNT_INPUT_INVALID");
-    const [existing] = await db.select({ id: supplierAccount.id, credentialsRevision: supplierAccount.credentialsRevision }).from(supplierAccount).where(eq(supplierAccount.id, edit.data.id)).limit(1);
+    const [existing] = await db.select({ id: supplierAccount.id, credentialsRevision: supplierAccount.credentialsRevision, credentialsJson: supplierAccount.credentialsJson }).from(supplierAccount).where(eq(supplierAccount.id, edit.data.id)).limit(1);
     if (!existing) appError("SUPPLIER_ACCOUNT_NOT_FOUND");
     const origin = normalizedOrigin(edit.data.baseUrl);
     try {
-      const credentials = edit.data.credentials;
+      // Partial credential edits (e.g. only the USDT rate) merge over the
+      // stored credentials instead of replacing them.
+      const credentials = edit.data.credentials
+        ? { ...(JSON.parse(existing.credentialsJson) as Record<string, unknown>), ...edit.data.credentials }
+        : undefined;
       const [updated] = await db.update(supplierAccount).set({ name: edit.data.name, baseUrl: edit.data.baseUrl, normalizedApiOrigin: origin, currency: edit.data.currency, currencyDecimals: edit.data.currencyDecimals, ...(credentials ? { credentialsJson: JSON.stringify(credentials), credentialsRevision: existing.credentialsRevision + 1 } : {}), updatedAt: new Date() }).where(eq(supplierAccount.id, edit.data.id)).returning();
       return publicAccount(updated);
     } catch (cause) {

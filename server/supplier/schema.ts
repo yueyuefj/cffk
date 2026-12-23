@@ -1,16 +1,31 @@
 import { z } from "zod";
 
-export const supplierProviderSchema = z.enum(["acg", "dujiao_next"]);
+export const supplierProviderSchema = z.enum(["acg", "dujiao_next", "didipifa", "daxi", "lieying", "apicc"]);
 export type SupplierProvider = z.infer<typeof supplierProviderSchema>;
 
 export const acgProtocolVersionSchema = z.enum(["acg_v3.1.2_plus", "acg_v3.1.1"]);
 export type AcgProtocolVersion = z.infer<typeof acgProtocolVersionSchema>;
 export const dujiaoNextProtocolVersion = "dujiao_next_v1" as const;
-export const supplierProtocolVersionSchema = z.union([acgProtocolVersionSchema, z.literal(dujiaoNextProtocolVersion)]);
+/** Fixed protocol version per balance-shop supplier ported from cf-faka. */
+export const supplierFixedProtocolVersions = {
+  dujiao_next: dujiaoNextProtocolVersion,
+  didipifa: "didipifa_v1",
+  daxi: "daxi_v1",
+  lieying: "lieying_v1",
+  apicc: "apicc_v1",
+} as const;
+export const supplierProtocolVersionSchema = z.union([
+  acgProtocolVersionSchema,
+  z.literal(dujiaoNextProtocolVersion),
+  z.literal(supplierFixedProtocolVersions.didipifa),
+  z.literal(supplierFixedProtocolVersions.daxi),
+  z.literal(supplierFixedProtocolVersions.lieying),
+  z.literal(supplierFixedProtocolVersions.apicc),
+]);
 
 export function protocolVersionForProvider(provider: SupplierProvider, protocolVersion: string) {
   if (provider === "acg" && acgProtocolVersionSchema.safeParse(protocolVersion).success) return protocolVersion as AcgProtocolVersion;
-  if (provider === "dujiao_next" && protocolVersion === dujiaoNextProtocolVersion) return dujiaoNextProtocolVersion;
+  if (provider !== "acg" && protocolVersion === supplierFixedProtocolVersions[provider]) return supplierFixedProtocolVersions[provider];
   throw new Error("supplier_protocol_version_invalid");
 }
 
@@ -50,6 +65,8 @@ export const supplierHealthStatusSchema = z.enum([
 ]);
 
 const minorAmountSchema = z.string().regex(/^(0|[1-9]\d*)$/).max(64);
+/** USDT→CNY conversion rate for USDT-denominated suppliers. */
+const rateSchema = z.number().positive().max(1000);
 const baseUrlSchema = z.string().trim().min(1).max(2048);
 
 export const supplierAccountEditSchema = z.object({
@@ -58,7 +75,14 @@ export const supplierAccountEditSchema = z.object({
   baseUrl: baseUrlSchema,
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/),
   currencyDecimals: z.number().int().min(0).max(8),
-  credentials: z.union([z.object({ apiId: z.string().trim().min(1).max(256), appKey: z.string().min(1).max(1024) }).strict(), z.object({ apiKey: z.string().trim().min(1).max(512), apiSecret: z.string().min(1).max(1024) }).strict()]).optional(),
+  credentials: z.union([
+    z.object({ apiId: z.string().trim().min(1).max(256), appKey: z.string().min(1).max(1024) }).strict(),
+    z.object({ apiKey: z.string().trim().min(1).max(512), apiSecret: z.string().min(1).max(1024) }).strict(),
+    z.object({ apiToken: z.string().trim().min(1).max(1024) }).strict(),
+    z.object({ appKey: z.string().trim().min(1).max(512), appSecret: z.string().min(1).max(1024), rate: rateSchema.optional() }).strict(),
+    z.object({ token: z.string().trim().min(1).max(1024), rate: rateSchema.optional() }).strict(),
+    z.object({ rate: rateSchema }).strict(),
+  ]).optional(),
 }).strict();
 
 export const supplierAccountInputSchema = z.object({
@@ -98,9 +122,34 @@ export const dujiaoNextCredentialsSchema = z.object({
   apiSecret: z.string().min(1).max(1024),
 });
 
+export const didipifaCredentialsSchema = z.object({
+  apiToken: z.string().trim().min(1).max(1024),
+});
+
+export const daxiCredentialsSchema = z.object({
+  appKey: z.string().trim().min(1).max(512),
+  appSecret: z.string().min(1).max(1024),
+  rate: rateSchema.default(7.2),
+});
+
+export const lieyingCredentialsSchema = z.object({
+  appKey: z.string().trim().min(1).max(512),
+  appSecret: z.string().min(1).max(1024),
+  rate: rateSchema.default(7),
+});
+
+export const apiccCredentialsSchema = z.object({
+  token: z.string().trim().min(1).max(1024),
+  rate: rateSchema.default(7),
+});
+
 export const supplierCredentialsSchema = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("acg"), credentials: acgCredentialsSchema }),
   z.object({ provider: z.literal("dujiao_next"), credentials: dujiaoNextCredentialsSchema }),
+  z.object({ provider: z.literal("didipifa"), credentials: didipifaCredentialsSchema }),
+  z.object({ provider: z.literal("daxi"), credentials: daxiCredentialsSchema }),
+  z.object({ provider: z.literal("lieying"), credentials: lieyingCredentialsSchema }),
+  z.object({ provider: z.literal("apicc"), credentials: apiccCredentialsSchema }),
 ]);
 
 export const supplierPurchaseResultSchema = z.discriminatedUnion("status", [

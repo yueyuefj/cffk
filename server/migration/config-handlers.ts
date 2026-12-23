@@ -394,7 +394,7 @@ export type PlannedS3Config = {
 export type PlannedSupplierAccount = {
   action: "create" | "update" | "skip";
   id: string;
-  provider: "acg" | "dujiao_next";
+  provider: "acg" | "dujiao_next" | "didipifa" | "daxi" | "lieying" | "apicc";
   protocolVersion: string;
   baseUrl: string;
   normalizedApiOrigin: string;

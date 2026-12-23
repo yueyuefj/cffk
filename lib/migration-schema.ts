@@ -113,7 +113,7 @@ export type MigrationS3Config = {
 
 export type MigrationSupplierAccount = {
   id?: string;
-  provider: "acg" | "dujiao_next";
+  provider: "acg" | "dujiao_next" | "didipifa" | "daxi" | "lieying" | "apicc";
   protocolVersion: string;
   baseUrl: string;
   name: string;
@@ -378,7 +378,7 @@ const s3ConfigSchema = z.object({
 
 const supplierAccountSchema = z.object({
   id: z.string().optional(),
-  provider: z.enum(["acg", "dujiao_next"]),
+  provider: z.enum(["acg", "dujiao_next", "didipifa", "daxi", "lieying", "apicc"]),
   protocolVersion: z.string(),
   baseUrl: z.string(),
   name: z.string(),

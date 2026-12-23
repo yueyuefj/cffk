@@ -543,7 +543,7 @@ export const supplierAccount = sqliteTable(
   "supplierAccount",
   {
     id: text("id").primaryKey(),
-    provider: text("provider", { enum: ["acg", "dujiao_next"] }).notNull(),
+    provider: text("provider", { enum: ["acg", "dujiao_next", "didipifa", "daxi", "lieying", "apicc"] }).notNull(),
     baseUrl: text("baseUrl").notNull(),
     normalizedApiOrigin: text("normalizedApiOrigin").notNull(),
     protocolVersion: text("protocolVersion").notNull(),
@@ -579,7 +579,7 @@ export const supplierBinding = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     productSkuId: integer("productSkuId").notNull().references(() => productSku.id, { onDelete: "cascade" }),
-    provider: text("provider", { enum: ["acg", "dujiao_next"] }).notNull(),
+    provider: text("provider", { enum: ["acg", "dujiao_next", "didipifa", "daxi", "lieying", "apicc"] }).notNull(),
     normalizedApiOrigin: text("normalizedApiOrigin").notNull(),
     protocolVersion: text("protocolVersion").notNull(),
     upstreamProductId: text("upstreamProductId").notNull(),

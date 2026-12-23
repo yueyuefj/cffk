@@ -13,6 +13,13 @@ const FRESH_BALANCE_WINDOW_MS = 60 * 1000;
 const MAX_AUTOMATIC_ATTEMPTS = 5;
 const LEASE_MS = 2 * 60 * 1000;
 const ALPHANUMERIC_REQUEST_NO_RE = /^[A-Za-z0-9]{1,32}$/;
+/**
+ * Providers whose order creation is idempotent on the downstream request
+ * number, so an uncertain submission can be safely replayed on the original
+ * account instead of waiting for manual reconciliation. apicc has no
+ * idempotency key and is deliberately excluded.
+ */
+const IDEMPOTENT_SUBMIT_PROVIDERS = new Set(["dujiao_next", "didipifa", "daxi", "lieying"]);
 
 function nextFailedRetryAt(attemptCount: number) {
   return new Date(Date.now() + (attemptCount <= 1 ? 60_000 : attemptCount === 2 ? 2 * 60_000 : 5 * 60_000));
@@ -338,7 +345,7 @@ async function processClaimedSupplierOrder(database: D1Database, task: SupplierO
         return uncertainTask(db, currentTask.id, token, code, nextAttemptCount < MAX_AUTOMATIC_ATTEMPTS, nextAttemptCount, cause);
       }
     }
-    if (reconcileAccount.provider === "dujiao_next" && protocolVersion === "dujiao_next_v1") {
+    if (IDEMPOTENT_SUBMIT_PROVIDERS.has(reconcileAccount.provider)) {
       if (currentTask.nextRetryAt === null) {
         return { status: "uncertain", errorCode: currentTask.lastErrorCode ?? "supplier_request_uncertain" };
       }
@@ -369,8 +376,9 @@ async function processClaimedSupplierOrder(database: D1Database, task: SupplierO
       const bumped = await db.update(supplierOrder).set({ attemptCount: nextAttemptCount, updatedAt: new Date() }).where(ownedBy(currentTask.id, token)).returning({ id: supplierOrder.id });
       if (!bumped.length) return currentStatus(db, currentTask.id);
       try {
-        // Dujiao Next enforces idempotency on POST /orders by (credential_id, downstream_order_no),
-        // so replay strictly on the original account & requestNo without re-reserving funds.
+        // These providers enforce idempotency on order creation by downstream
+        // request number, so replay strictly on the original account &
+        // requestNo without re-reserving funds.
         const result = await reconcileAdapter.submitOrder({ skuId: snapshot.upstreamSkuId, quantity: currentTask.quantity, requestNo: currentTask.providerRequestNo, callbackUrl, traceId: `supplier-order-${currentTask.id}`, purchaseContext });
         if (result.status === "supplied") {
           await markAccountSuccess(db, reconcileAccount.id);
@@ -593,8 +601,8 @@ async function processClaimedSupplierOrder(database: D1Database, task: SupplierO
     await markAccountFailure(db, account.id, code);
     if (currentTask.upstreamOrderId) return uncertainTask(db, currentTask.id, token, code, true, nextAttemptCount, cause);
     const canAutoRecoverByRequestNo = Boolean(adapter.queryByRequestNo) && ALPHANUMERIC_REQUEST_NO_RE.test(requestNo);
-    const canAutoRecoverIdempotentDujiao = account.provider === "dujiao_next" && normalizeLegacyProtocolVersion(account.provider, account.protocolVersion) === "dujiao_next_v1";
-    const canAutoRecover = (canAutoRecoverByRequestNo || canAutoRecoverIdempotentDujiao) && nextAttemptCount < MAX_AUTOMATIC_ATTEMPTS;
+    const canAutoRecoverIdempotent = IDEMPOTENT_SUBMIT_PROVIDERS.has(account.provider);
+    const canAutoRecover = (canAutoRecoverByRequestNo || canAutoRecoverIdempotent) && nextAttemptCount < MAX_AUTOMATIC_ATTEMPTS;
     return uncertainTask(db, currentTask.id, token, code, canAutoRecover, nextAttemptCount, cause);
   }
 }
@@ -625,6 +633,10 @@ async function recoverExpiredSubmittingTasks(database: D1Database, db: ReturnTyp
   // ACG v3.1.2+ supports queryByRequest, so expired submitting tasks can be safely
   // reconciled immediately on the next cron pass instead of halting indefinitely.
   await database.prepare("UPDATE supplierOrder SET state = 'uncertain', nextRetryAt = ?, lastErrorCode = 'supplier_submit_lease_expired', lastErrorMessage = 'supplier_submit_lease_expired', leaseToken = NULL, leaseUntil = NULL, updatedAt = ? WHERE state = 'submitting' AND upstreamOrderId IS NULL AND (leaseUntil IS NULL OR leaseUntil <= ?) AND selectedAccountId IS NOT NULL AND providerRequestNo IS NOT NULL AND EXISTS (SELECT 1 FROM supplierAccount WHERE id = supplierOrder.selectedAccountId AND provider = 'acg' AND protocolVersion IN ('acg_v3.1.2_plus', '3.5.5-v4'))").bind(nowMs, nowMs, nowMs).run();
+  // didipifa / daxi / lieying order creation is idempotent on the downstream
+  // request number, so expired submitting tasks can replay safely. (dujiao_next
+  // keeps its existing manual-recovery behavior; apicc has no idempotency key.)
+  await database.prepare("UPDATE supplierOrder SET state = 'uncertain', nextRetryAt = ?, lastErrorCode = 'supplier_submit_lease_expired', lastErrorMessage = 'supplier_submit_lease_expired', leaseToken = NULL, leaseUntil = NULL, updatedAt = ? WHERE state = 'submitting' AND upstreamOrderId IS NULL AND (leaseUntil IS NULL OR leaseUntil <= ?) AND selectedAccountId IS NOT NULL AND providerRequestNo IS NOT NULL AND EXISTS (SELECT 1 FROM supplierAccount WHERE id = supplierOrder.selectedAccountId AND provider IN ('didipifa', 'daxi', 'lieying'))").bind(nowMs, nowMs, nowMs).run();
   const expiredLease = or(isNull(supplierOrder.leaseUntil), lte(supplierOrder.leaseUntil, now));
   // Recover tasks left in `submitting` after a worker crash: never auto-resubmit
   // when no upstreamOrderId was persisted, and resume reconciliation when one exists.
